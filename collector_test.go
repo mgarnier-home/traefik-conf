@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -244,4 +245,36 @@ func TestStatsBeforeFirstCollect(t *testing.T) {
 	if string(b) != want {
 		t.Errorf("got  %s\nwant %s", b, want)
 	}
+}
+
+// TestStatsNotBlockedByDisk : le dossier d'état est sur NFS, qui peut se figer pendant une écriture.
+func TestStatsNotBlockedByDisk(t *testing.T) {
+	c := newTestCollector(writeConfig(t, validConfig), newFakeHost(t, "a", "["+container("x", 1)+"]"))
+	fifo := c.StatePath + ".tmp" // écrire dans un tube sans lecteur bloque
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	collected := make(chan struct{})
+	go func() {
+		defer close(collected)
+		_, _ = c.Collect()
+	}()
+
+	got := make(chan Stats)
+	go func() {
+		for c.Stats().Routers == 0 {
+			time.Sleep(5 * time.Millisecond)
+		}
+		got <- c.Stats()
+	}()
+	select {
+	case <-got:
+	case <-time.After(2 * time.Second):
+		t.Error("/stats bloqué par l'écriture de l'état")
+	}
+
+	if _, err := os.ReadFile(fifo); err != nil { // débloque l'écriture
+		t.Fatal(err)
+	}
+	<-collected
 }

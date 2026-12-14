@@ -39,6 +39,10 @@ func listContainers(ctx context.Context, baseURL string) ([]Container, error) {
 		return nil, fmt.Errorf("réponse invalide : %w", err)
 	}
 
+	if raw == nil { // « null » se décode sans erreur et passerait pour un hôte sans conteneur
+		return nil, errors.New("réponse invalide : null")
+	}
+
 	containers := []Container{}
 	for _, r := range raw {
 		labels, routed := keepLabels(r.Labels)

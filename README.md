@@ -29,7 +29,7 @@ middlewares par défaut.
 Champs d'un routeur : `rule`, `service`, `entrypoints`, `middlewares`, `tls.certResolver` et
 `tls.options`. Un routeur supplémentaire ne reçoit **aucun** middleware par défaut.
 
-Un label inconnu, un port invalide ou deux routeurs avec la même règle sont signalés dans les logs et
+Un label inconnu, un label de routeur vide, un port invalide ou deux routeurs avec la même règle sont signalés dans les logs et
 dans `/stats`, sans bloquer les autres routes.
 
 ## Configuration

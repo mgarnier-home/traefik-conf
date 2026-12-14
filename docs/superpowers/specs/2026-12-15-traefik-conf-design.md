@@ -145,6 +145,7 @@ le label en cause.
 | Label `traefik-conf.*` inconnu                             | Label ignoré                                |
 | `traefik-conf.port` qui n'est pas un entier de 1 à 65535   | Pas de routeur ni de service par défaut     |
 | Ni `traefik-conf.name` ni `com.docker.compose.service`     | Pas de routeur ni de service par défaut     |
+| Label `traefik-conf.http.routers.*` vide                   | Label ignoré, le routeur garde sa valeur    |
 | Routeur supplémentaire sans `rule` ou sans `service`       | Routeur ignoré                              |
 | Deux conteneurs qui définissent différemment un même nom   | Le premier dans l'ordre de sortie est gardé |
 | Deux routeurs avec la même règle                           | Les deux sont gardés                        |

@@ -48,10 +48,14 @@ type Collector struct {
 	StatePath  string
 	Timeout    time.Duration // par hôte ; Traefik abandonne au bout de 5 s
 
-	mu     sync.Mutex
-	states map[string]hostState
-	dirty  bool // l'état en mémoire n'est pas encore sur disque
-	stats  Stats
+	collecting sync.Mutex // une collecte à la fois ; protège states et dirty
+	states     map[string]hostState
+	dirty      bool // l'état en mémoire n'est pas encore sur disque
+
+	// mu ne protège que stats et n'est jamais tenu pendant une lecture ou une écriture : /stats doit
+	// répondre même si le disque, en NFS, se fige.
+	mu    sync.Mutex
+	stats Stats
 }
 
 func NewCollector(hosts []Host, configPath string) *Collector {
@@ -78,15 +82,15 @@ func (c *Collector) Stats() Stats {
 // Collect ne prend pas le contexte de la requête : un client qui raccroche ne doit pas faire passer les
 // hôtes pour injoignables.
 func (c *Collector) Collect() (*DynamicConfig, error) {
+	c.collecting.Lock()
+	defer c.collecting.Unlock()
+
 	cfg, err := loadConfig(c.ConfigPath)
 	if err != nil {
 		c.recordConfigError(err)
 		return nil, err
 	}
 	results := c.readHosts()
-
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	now := time.Now().UTC().Truncate(time.Second)
 	known := c.applyResults(results, now)
 	routes := buildRoutes(known, cfg)
@@ -138,6 +142,8 @@ func (c *Collector) applyResults(results []hostResult, now time.Time) []HostCont
 }
 
 func (c *Collector) updateStats(results []hostResult, routes Routes, now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	previous := c.stats
 	if previous.ConfigError != nil {
 		logger.Infof("Configuration de nouveau lisible")

@@ -55,6 +55,7 @@ func TestListContainersErrors(t *testing.T) {
 	}{
 		{"refus", reply(http.StatusForbidden, "", 0), "403 Forbidden"},
 		{"pas du JSON", reply(http.StatusOK, "<html>", 0), "réponse invalide"},
+		{"null", reply(http.StatusOK, "null", 0), "réponse invalide"},
 		{"trop lent", reply(http.StatusOK, "[]", time.Second), "timeout"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

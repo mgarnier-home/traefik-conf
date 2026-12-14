@@ -213,6 +213,11 @@ func (b *builder) applyRouterLabels(labels map[string]string, owner string, rout
 			b.warn("%s : label inconnu %s", owner, key)
 			continue
 		}
+		// Sans doute une variable absente du compose : l'appliquer retirerait la protection du routeur.
+		if len(splitList(labels[key])) == 0 {
+			b.warn("%s : label vide ignoré %s", owner, key)
+			continue
+		}
 		if routers[name] == nil {
 			routers[name] = &Router{}
 		}

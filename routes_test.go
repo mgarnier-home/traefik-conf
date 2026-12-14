@@ -214,6 +214,10 @@ func TestBuildRoutesWarnings(t *testing.T) {
 			"h/c : label inconnu traefik-conf.http.services.apollon-ext.middlewares",
 			"h/c : label inconnu traefik-conf.midlewares",
 		}},
+		{"routeur sans règle ni service, labels vides", map[string]string{"traefik-conf.http.routers.x.rule": "", "traefik-conf.http.routers.x.entrypoints": ","}, []string{
+			"h/c : label vide ignoré traefik-conf.http.routers.x.entrypoints",
+			"h/c : label vide ignoré traefik-conf.http.routers.x.rule",
+		}},
 		{"routeur sans service", map[string]string{"traefik-conf.http.routers.x.rule": "Host(`x`)"}, []string{"h/c : routeur x ignoré, rule et service sont obligatoires"}},
 		{"routeur sans règle", map[string]string{"traefik-conf.http.routers.x.service": "x"}, []string{"h/c : routeur x ignoré, rule et service sont obligatoires"}},
 	} {
@@ -285,5 +289,23 @@ func TestByHost(t *testing.T) {
 	got := buildRoutes(hosts, testConfig()).ByHost
 	if want := map[string]int{"apollon": 2, "atlas": 1}; !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+// TestEmptyRouterLabels : une variable compose manquante ne doit pas retirer la protection d'un routeur.
+func TestEmptyRouterLabels(t *testing.T) {
+	got := buildRoutes(onHost("h", map[string]string{
+		"traefik-conf.port":                         "1",
+		"traefik-conf.name":                         "a",
+		"traefik-conf.http.routers.h_a.middlewares": "",
+		"traefik-conf.http.routers.h_a.entrypoints": " , ",
+	}), testConfig())
+
+	want := Router{https, defaults, "h_a", "Host(`a.mgarnier11.fr`)", nil}
+	if router := got.Config.HTTP.Routers["h_a"]; !reflect.DeepEqual(router, want) {
+		t.Errorf("got  %+v\nwant %+v", router, want)
+	}
+	if len(got.Warnings) != 2 || len(got.Unprotected) != 0 {
+		t.Errorf("avertissements %q, sans protection %q", got.Warnings, got.Unprotected)
 	}
 }
