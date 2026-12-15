@@ -1,4 +1,4 @@
-package main
+package collector
 
 import (
 	"context"
@@ -15,8 +15,8 @@ import (
 	"github.com/mgarnier-home/utils/logger"
 )
 
-// errNoRoutes évite d'envoyer une configuration vide : sur une erreur, Traefik garde la précédente.
-var errNoRoutes = errors.New("aucune route connue")
+// ErrNoRoutes évite d'envoyer une configuration vide : sur une erreur, Traefik garde la précédente.
+var ErrNoRoutes = errors.New("aucune route connue")
 
 type Stats struct {
 	LastRequestAt      *time.Time  `json:"lastRequestAt"`
@@ -58,7 +58,8 @@ type Collector struct {
 	stats Stats
 }
 
-func NewCollector(hosts []Host, configPath string) *Collector {
+// New charge le dernier état connu ; un fichier d'état absent ou illisible donne un état vide.
+func New(hosts []Host, configPath string) *Collector {
 	c := &Collector{
 		Hosts:      hosts,
 		ConfigPath: configPath,
@@ -98,7 +99,7 @@ func (c *Collector) Collect() (*DynamicConfig, error) {
 	c.saveState()
 
 	if len(routes.Config.HTTP.Routers) == 0 {
-		return nil, errNoRoutes
+		return nil, ErrNoRoutes
 	}
 	return &routes.Config, nil
 }

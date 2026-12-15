@@ -35,15 +35,16 @@ les routes déduites des labels des conteneurs des quatre hôtes.
 
 ## Architecture
 
-Un seul module Go, `github.com/mgarnier-home/traefik-conf`, un seul package `main` à la racine :
+Un module Go, `github.com/mgarnier-home/traefik-conf`, dans `src/` :
 
-| Fichier        | Rôle                                                                              |
-| -------------- | --------------------------------------------------------------------------------- |
-| `main.go`      | Variables d'environnement, routes HTTP, démarrage                                 |
-| `config.go`    | Lecture et validation de `config.yml`                                             |
-| `docker.go`    | Liste des conteneurs d'un hôte par son `docker-socket-proxy`                      |
-| `routes.go`    | Fonction pure : conteneurs + configuration → routes et avertissements             |
-| `collector.go` | Lecture des hôtes en parallèle, dernier état connu, fichier d'état, stats         |
+| Fichier                         | Rôle                                                                  |
+| ------------------------------- | --------------------------------------------------------------------- |
+| `main.go`                       | Variables d'environnement, démarrage                                  |
+| `server/server.go`              | Routes HTTP                                                           |
+| `collector/config.go`           | Lecture et validation de `config.yml` et de `DOCKER_HOSTS`            |
+| `collector/docker.go`           | Liste des conteneurs d'un hôte par son `docker-socket-proxy`          |
+| `collector/routes.go`           | Fonction pure : conteneurs + configuration → routes et avertissements |
+| `collector/collector.go`        | Lecture des hôtes en parallèle, dernier état connu, fichier d'état, stats |
 
 Dépendances : `github.com/mgarnier-home/utils` (variables d'environnement, logger, `/version`) et
 `gopkg.in/yaml.v3`. Pas de client Docker : un simple `GET /containers/json?all=1`, comme homepage.

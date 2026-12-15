@@ -13,17 +13,19 @@ sur une erreur HTTP, mais applique telle quelle une configuration incomplète.
 | --------------------------------------------------------------- | ------------------- |
 | Tests et lint                                                   | `task test`         |
 | Compiler (`bin/traefik-conf`)                                   | `task build`        |
-| Générer `.env` (vrais hôtes, copie du `config.yml` de production) | `task env`        |
-| Lancer en local sur le port 13000, en lecture seule             | `task run`          |
+| Lancer en local avec `.env` (`DOCKER_HOSTS`, `DATA_FILE_PATH`)  | `task run`          |
 | Construire l'image                                              | `task docker:build` |
 
 ## Fichiers
 
-- `main.go` : variables d'environnement et routes HTTP
-- `config.go` : `DOCKER_HOSTS` et `config.yml`
-- `docker.go` : conteneurs d'un hôte, par son `docker-socket-proxy`
-- `routes.go` : conteneurs → routes et avertissements, sans entrée-sortie
-- `collector.go` : lecture en parallèle, dernier état connu, stats
+Le module Go est dans `src/`.
+
+- `src/main.go` : variables d'environnement, démarrage
+- `src/server/` : routes HTTP
+- `src/collector/config.go` : `DOCKER_HOSTS` et `config.yml`
+- `src/collector/docker.go` : conteneurs d'un hôte, par son `docker-socket-proxy`
+- `src/collector/routes.go` : conteneurs → routes et avertissements, sans entrée-sortie
+- `src/collector/collector.go` : lecture en parallèle, dernier état connu, stats
 
 ## Règles
 
@@ -40,5 +42,5 @@ sur une erreur HTTP, mais applique telle quelle une configuration incomplète.
 
 ## Définition de « terminé »
 
-`task test` passe. Pour un changement de `routes.go`, comparer aussi la sortie de `task run` à celle de
+`task test` passe. Pour un changement de `src/collector/routes.go`, comparer aussi la sortie de `task run` à celle de
 la production (`/dynamic-config` sur apollon).

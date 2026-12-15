@@ -1,4 +1,4 @@
-package main
+package collector
 
 import (
 	"encoding/json"
@@ -59,7 +59,7 @@ func newTestCollector(configPath string, hosts ...*fakeHost) *Collector {
 	for _, h := range hosts {
 		list = append(list, h.Host)
 	}
-	c := NewCollector(list, configPath)
+	c := New(list, configPath)
 	c.Timeout = 500 * time.Millisecond
 	return c
 }
@@ -157,7 +157,7 @@ func TestCollectInvalidConfig(t *testing.T) {
 		}
 	}
 	write("a: [")
-	if _, err := c.Collect(); err == nil || errors.Is(err, errNoRoutes) {
+	if _, err := c.Collect(); err == nil || errors.Is(err, ErrNoRoutes) {
 		t.Errorf("erreur %v", err)
 	}
 	if got := c.Stats(); got.ConfigError == nil || got.Routers != 1 {
@@ -175,8 +175,8 @@ func TestCollectNoRoutes(t *testing.T) {
 	a := newFakeHost(t, "a", "")
 	a.set(http.StatusServiceUnavailable, "", 0)
 	c := newTestCollector(writeConfig(t, validConfig), a)
-	if _, err := c.Collect(); !errors.Is(err, errNoRoutes) {
-		t.Errorf("erreur %v, attendu errNoRoutes", err)
+	if _, err := c.Collect(); !errors.Is(err, ErrNoRoutes) {
+		t.Errorf("erreur %v, attendu ErrNoRoutes", err)
 	}
 	if got := c.Stats().Hosts[0]; got.Reachable || got.LastSuccessAt != nil || got.Error == nil {
 		t.Errorf("stats %+v", got)

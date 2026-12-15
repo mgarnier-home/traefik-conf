@@ -1,8 +1,8 @@
 FROM golang:1.26.4-alpine AS build
 WORKDIR /src
-COPY go.mod go.sum ./
+COPY src/go.mod src/go.sum ./
 RUN go mod download
-COPY *.go ./
+COPY src/ ./
 # Après le téléchargement des modules : un commit différent n'invalide pas leur cache.
 ARG VERSION=dev
 ARG COMMIT=none

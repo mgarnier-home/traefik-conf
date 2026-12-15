@@ -1,12 +1,31 @@
-package main
+package server
 
 import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mgarnier-home/traefik-conf/collector"
 )
+
+const config = "domainName: mgarnier11.fr\ndefaultEntrypoints: https\ndefaultMiddlewares: ip-wl@file\n"
+
+// newCollector lit un faux docker-socket-proxy « athena » qui renvoie containers.
+func newCollector(t *testing.T, containers string) (*collector.Collector, string) {
+	t.Helper()
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(containers))
+	}))
+	t.Cleanup(proxy.Close)
+	path := filepath.Join(t.TempDir(), "config.yml")
+	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return collector.New([]collector.Host{{Name: "athena", URL: proxy.URL, IP: "1.2.3.4"}}, path), path
+}
 
 func get(t *testing.T, h http.Handler, path string) *httptest.ResponseRecorder {
 	t.Helper()
@@ -16,7 +35,8 @@ func get(t *testing.T, h http.Handler, path string) *httptest.ResponseRecorder {
 }
 
 func TestHandler(t *testing.T) {
-	h := newHandler(newTestCollector(writeConfig(t, validConfig), newFakeHost(t, "athena", "["+container("mealie", 1)+"]")))
+	c, _ := newCollector(t, `[{"Names":["/mealie"],"Labels":{"traefik-conf.port":"1","com.docker.compose.service":"mealie"}}]`)
+	h := NewHandler(c)
 
 	for _, tt := range []struct {
 		path string
@@ -41,8 +61,8 @@ func TestHandler(t *testing.T) {
 }
 
 func TestHandlerDynamicConfigErrors(t *testing.T) {
-	path := writeConfig(t, validConfig)
-	h := newHandler(newTestCollector(path, newFakeHost(t, "a", "[]")))
+	c, path := newCollector(t, "[]")
+	h := NewHandler(c)
 	if rec := get(t, h, "/dynamic-config"); rec.Code != http.StatusServiceUnavailable {
 		t.Errorf("sans route : %d, attendu 503", rec.Code)
 	}

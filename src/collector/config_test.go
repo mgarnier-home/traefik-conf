@@ -1,4 +1,4 @@
-package main
+package collector
 
 import (
 	"os"
@@ -9,7 +9,7 @@ import (
 )
 
 func TestParseHosts(t *testing.T) {
-	got, err := parseHosts([]string{"apollon=http://100.64.98.99:11008", " atlas = http://100.64.98.98:13000/ "})
+	got, err := ParseHosts([]string{"apollon=http://100.64.98.99:11008", " atlas = http://100.64.98.98:13000/ "})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +32,7 @@ func TestParseHostsInvalid(t *testing.T) {
 		{"a=http://:1"},
 		{"a=http://1.2.3.4:1", "A=http://1.2.3.5:1"},
 	} {
-		_, err := parseHosts(entries)
+		_, err := ParseHosts(entries)
 		if last := entries[len(entries)-1]; err == nil || !strings.Contains(err.Error(), last) {
 			t.Errorf("%q : erreur %v, attendu une erreur qui cite %q", entries, err, last)
 		}

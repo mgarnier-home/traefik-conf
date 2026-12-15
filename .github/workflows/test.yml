@@ -24,6 +24,9 @@ jobs:
   go:
     name: Go
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src
     steps:
       - name: Récupération du code
         uses: actions/checkout@v7
@@ -31,8 +34,8 @@ jobs:
       - name: Installation de Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
-          cache-dependency-path: go.sum
+          go-version-file: src/go.mod
+          cache-dependency-path: src/go.sum
 
       - name: Analyse statique
         run: go vet ./...
@@ -45,3 +48,4 @@ jobs:
         uses: golangci/golangci-lint-action@v9
         with:
           version: v2.15.0
+          working-directory: src

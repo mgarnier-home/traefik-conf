@@ -1,4 +1,4 @@
-package main
+package collector
 
 import (
 	"fmt"
@@ -7,13 +7,6 @@ import (
 
 	"github.com/mgarnier-home/utils/common"
 )
-
-// Env est lu par config.GetConfig de utils.
-type Env struct {
-	ServerPort   int      `key:"SERVER_PORT" default-value:"3000"`
-	DataFilePath string   `key:"DATA_FILE_PATH" required:"true"`
-	DockerHosts  []string `key:"DOCKER_HOSTS" required:"true"`
-}
 
 // Host est un hôte Docker, joint via son docker-socket-proxy.
 type Host struct {
@@ -39,7 +32,8 @@ type Config struct {
 	SablierSessionDuration string      `yaml:"sablierSessionDuration"`
 }
 
-func parseHosts(entries []string) ([]Host, error) {
+// ParseHosts lit DOCKER_HOSTS : « nom=http://ip:port », une entrée par hôte.
+func ParseHosts(entries []string) ([]Host, error) {
 	var hosts []Host
 	seen := map[string]bool{}
 	for _, entry := range entries {
