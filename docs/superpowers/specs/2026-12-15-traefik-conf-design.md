@@ -37,14 +37,16 @@ les routes déduites des labels des conteneurs des quatre hôtes.
 
 Un module Go, `github.com/mgarnier-home/traefik-conf`, dans `src/` :
 
-| Fichier                         | Rôle                                                                  |
-| ------------------------------- | --------------------------------------------------------------------- |
-| `main.go`                       | Variables d'environnement, démarrage                                  |
-| `server/server.go`              | Routes HTTP                                                           |
-| `collector/config.go`           | Lecture et validation de `config.yml` et de `DOCKER_HOSTS`            |
-| `collector/docker.go`           | Liste des conteneurs d'un hôte par son `docker-socket-proxy`          |
-| `collector/routes.go`           | Fonction pure : conteneurs + configuration → routes et avertissements |
-| `collector/collector.go`        | Lecture des hôtes en parallèle, dernier état connu, fichier d'état, stats |
+| Package      | Rôle                                                                    |
+| ------------ | ----------------------------------------------------------------------- |
+| `config`     | Lecture et validation de `config.yml`                                   |
+| `docker`     | `DOCKER_HOSTS` et liste des conteneurs d'un hôte par son proxy          |
+| `routes`     | Fonction pure : conteneurs + configuration → routes et avertissements   |
+| `collector`  | Lecture des hôtes en parallèle, dernier état connu, fichier d'état, stats |
+| `server`     | Routes HTTP                                                             |
+| `main.go`    | Variables d'environnement, démarrage                                    |
+
+Chaque package n'importe que ceux qui le précèdent dans ce tableau.
 
 Dépendances : `github.com/mgarnier-home/utils` (variables d'environnement, logger, `/version`) et
 `gopkg.in/yaml.v3`. Pas de client Docker : un simple `GET /containers/json?all=1`, comme homepage.

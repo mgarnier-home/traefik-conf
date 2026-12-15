@@ -6,10 +6,11 @@ import (
 	"os"
 	"time"
 
-	"github.com/mgarnier-home/utils/config"
+	envconfig "github.com/mgarnier-home/utils/config"
 	"github.com/mgarnier-home/utils/logger"
 
 	"github.com/mgarnier-home/traefik-conf/collector"
+	"github.com/mgarnier-home/traefik-conf/docker"
 	"github.com/mgarnier-home/traefik-conf/server"
 )
 
@@ -23,7 +24,7 @@ type Env struct {
 func main() {
 	// Avant le logger : le .env chargé ici peut définir LOG_LEVEL.
 	var env Env
-	errs := config.GetConfig(&env)
+	errs := envconfig.GetConfig(&env)
 	logger.InitAppLogger("TRAEFIK-CONF")
 	for _, err := range errs {
 		logger.Errorf("%v", err)
@@ -31,7 +32,7 @@ func main() {
 	if len(errs) > 0 {
 		os.Exit(1)
 	}
-	hosts, err := collector.ParseHosts(env.DockerHosts)
+	hosts, err := docker.ParseHosts(env.DockerHosts)
 	if err != nil {
 		logger.Errorf("%v", err)
 		os.Exit(1)

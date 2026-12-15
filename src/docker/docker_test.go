@@ -1,4 +1,4 @@
-package collector
+package docker
 
 import (
 	"context"
@@ -24,7 +24,7 @@ func TestListContainers(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	got, err := listContainers(context.Background(), srv.URL)
+	got, err := ListContainers(context.Background(), srv.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestListContainersErrors(t *testing.T) {
 			defer srv.Close()
 			ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 			defer cancel()
-			if _, err := listContainers(ctx, srv.URL); err == nil || !strings.HasPrefix(err.Error(), tt.prefix) {
+			if _, err := ListContainers(ctx, srv.URL); err == nil || !strings.HasPrefix(err.Error(), tt.prefix) {
 				t.Errorf("erreur %v, attendu %q", err, tt.prefix)
 			}
 		})
@@ -71,7 +71,38 @@ func TestListContainersErrors(t *testing.T) {
 
 	srv := httptest.NewServer(http.NotFoundHandler())
 	srv.Close()
-	if _, err := listContainers(context.Background(), srv.URL); err == nil || strings.Contains(err.Error(), "http://") {
+	if _, err := ListContainers(context.Background(), srv.URL); err == nil || strings.Contains(err.Error(), "http://") {
 		t.Errorf("serveur fermé : erreur %v, attendu une erreur sans URL", err)
+	}
+}
+
+func TestParseHosts(t *testing.T) {
+	got, err := ParseHosts([]string{"apollon=http://100.64.98.99:11008", " atlas = http://100.64.98.98:13000/ "})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Host{
+		{Name: "apollon", URL: "http://100.64.98.99:11008", IP: "100.64.98.99"},
+		{Name: "atlas", URL: "http://100.64.98.98:13000", IP: "100.64.98.98"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+}
+
+func TestParseHostsInvalid(t *testing.T) {
+	for _, entries := range [][]string{
+		{"apollon"},
+		{"=http://1.2.3.4:1"},
+		{"a="},
+		{"a=1.2.3.4:1"},
+		{"a=https://1.2.3.4:1"},
+		{"a=http://:1"},
+		{"a=http://1.2.3.4:1", "A=http://1.2.3.5:1"},
+	} {
+		_, err := ParseHosts(entries)
+		if last := entries[len(entries)-1]; err == nil || !strings.Contains(err.Error(), last) {
+			t.Errorf("%q : erreur %v, attendu une erreur qui cite %q", entries, err, last)
+		}
 	}
 }

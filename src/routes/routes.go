@@ -1,6 +1,10 @@
-package collector
+// Package routes transforme les conteneurs en configuration Traefik, sans aucune entrée-sortie.
+package routes
 
 import (
+	"github.com/mgarnier-home/traefik-conf/config"
+	"github.com/mgarnier-home/traefik-conf/docker"
+
 	"fmt"
 	"maps"
 	"reflect"
@@ -9,20 +13,12 @@ import (
 	"strings"
 )
 
-const (
-	labelPrefix  = "traefik-conf."
-	routerPrefix = labelPrefix + "http.routers."
-	composeLabel = "com.docker.compose.service"
-)
+const routerPrefix = docker.LabelPrefix + "http.routers."
 
-type Container struct {
-	Name   string            `json:"name"`
-	Labels map[string]string `json:"labels"`
-}
-
+// HostContainers est le dernier état connu d'un hôte.
 type HostContainers struct {
-	Host       Host
-	Containers []Container
+	Host       docker.Host
+	Containers []docker.Container
 }
 
 // DynamicConfig est lue par le provider HTTP de Traefik. Les blocs vides ne doivent pas être émis :
@@ -88,7 +84,7 @@ type SablierDynamic struct {
 	SessionDuration  string `yaml:"sessionDuration"`
 }
 
-type Routes struct {
+type Result struct {
 	Config      DynamicConfig
 	ByHost      map[string]int // nombre de routeurs émis par hôte
 	Unprotected []string       // routeurs sans aucun middleware
@@ -97,14 +93,15 @@ type Routes struct {
 
 // builder accumule les routes de tous les conteneurs.
 type builder struct {
-	cfg      *Config
+	cfg      *config.Config
 	http     HTTPConfig
 	owners   map[string]string // « routeur x » → « hôte/conteneur » qui l'a défini
 	byHost   map[string]int
 	warnings []string
 }
 
-func buildRoutes(hosts []HostContainers, cfg *Config) Routes {
+// Build calcule les routes de tous les hôtes.
+func Build(hosts []HostContainers, cfg *config.Config) Result {
 	b := &builder{
 		cfg:      cfg,
 		http:     HTTPConfig{Services: map[string]Service{}, Routers: map[string]Router{}, Middlewares: map[string]Middleware{}},
@@ -127,14 +124,14 @@ func buildRoutes(hosts []HostContainers, cfg *Config) Routes {
 			unprotected = append(unprotected, name)
 		}
 	}
-	return Routes{Config: DynamicConfig{HTTP: b.http}, ByHost: b.byHost, Unprotected: unprotected, Warnings: b.warnings}
+	return Result{Config: DynamicConfig{HTTP: b.http}, ByHost: b.byHost, Unprotected: unprotected, Warnings: b.warnings}
 }
 
 func (b *builder) warn(format string, args ...any) {
 	b.warnings = append(b.warnings, fmt.Sprintf(format, args...))
 }
 
-func (b *builder) addContainer(host Host, c Container) {
+func (b *builder) addContainer(host docker.Host, c docker.Container) {
 	owner := host.Name + "/" + c.Name
 	routers := map[string]*Router{}
 
@@ -143,7 +140,7 @@ func (b *builder) addContainer(host Host, c Container) {
 		middleware = "sablier-" + group
 		add(b, "middleware", b.http.Middlewares, middleware, b.sablier(group, c.Labels["sablier.group.strategy"]), owner)
 	}
-	if _, ok := c.Labels[labelPrefix+"port"]; ok {
+	if _, ok := c.Labels[docker.LabelPrefix+"port"]; ok {
 		b.addDefaultRoute(host, c, owner, middleware, routers)
 	}
 	b.applyRouterLabels(c.Labels, owner, routers)
@@ -158,24 +155,24 @@ func (b *builder) addContainer(host Host, c Container) {
 }
 
 // addDefaultRoute crée le service et le routeur du label traefik-conf.port.
-func (b *builder) addDefaultRoute(host Host, c Container, owner, middleware string, routers map[string]*Router) {
-	port, err := strconv.Atoi(c.Labels[labelPrefix+"port"])
+func (b *builder) addDefaultRoute(host docker.Host, c docker.Container, owner, middleware string, routers map[string]*Router) {
+	port, err := strconv.Atoi(c.Labels[docker.LabelPrefix+"port"])
 	if err != nil || port < 1 || port > 65535 {
-		b.warn("%s : traefik-conf.port invalide %q", owner, c.Labels[labelPrefix+"port"])
+		b.warn("%s : traefik-conf.port invalide %q", owner, c.Labels[docker.LabelPrefix+"port"])
 		return
 	}
-	service := c.Labels[labelPrefix+"name"]
+	service := c.Labels[docker.LabelPrefix+"name"]
 	if service == "" {
-		service = c.Labels[composeLabel]
+		service = c.Labels[docker.ComposeLabel]
 	}
 	if service == "" {
 		b.warn("%s : aucun nom de service, ajouter traefik-conf.name", owner)
 		return
 	}
 
-	middlewares := splitList(c.Labels[labelPrefix+"middlewares"])
+	middlewares := config.SplitList(c.Labels[docker.LabelPrefix+"middlewares"])
 	if len(middlewares) == 0 {
-		middlewares = splitList(b.cfg.DefaultMiddlewares)
+		middlewares = config.SplitList(b.cfg.DefaultMiddlewares)
 	}
 	if middleware != "" {
 		middlewares = append(middlewares, middleware+"@http")
@@ -183,7 +180,7 @@ func (b *builder) addDefaultRoute(host Host, c Container, owner, middleware stri
 
 	name := strings.ToLower(host.Name + "_" + service)
 	router := &Router{
-		EntryPoints: splitList(b.cfg.DefaultEntrypoints),
+		EntryPoints: config.SplitList(b.cfg.DefaultEntrypoints),
 		Middlewares: middlewares,
 		Service:     name,
 		Rule:        fmt.Sprintf("Host(`%s.%s`)", service, b.cfg.DomainName),
@@ -200,10 +197,10 @@ func (b *builder) addDefaultRoute(host Host, c Container, owner, middleware stri
 // labels inconnus.
 func (b *builder) applyRouterLabels(labels map[string]string, owner string, routers map[string]*Router) {
 	for _, key := range slices.Sorted(maps.Keys(labels)) {
-		if !strings.HasPrefix(key, labelPrefix) {
+		if !strings.HasPrefix(key, docker.LabelPrefix) {
 			continue
 		}
-		switch strings.TrimPrefix(key, labelPrefix) {
+		switch strings.TrimPrefix(key, docker.LabelPrefix) {
 		case "port", "name", "middlewares":
 			continue
 		}
@@ -214,7 +211,7 @@ func (b *builder) applyRouterLabels(labels map[string]string, owner string, rout
 			continue
 		}
 		// Sans doute une variable absente du compose : l'appliquer retirerait la protection du routeur.
-		if len(splitList(labels[key])) == 0 {
+		if len(config.SplitList(labels[key])) == 0 {
 			b.warn("%s : label vide ignoré %s", owner, key)
 			continue
 		}
@@ -239,9 +236,9 @@ func setRouterField(r *Router, field, value string) {
 	case "service":
 		r.Service = value
 	case "entrypoints":
-		r.EntryPoints = splitList(value)
+		r.EntryPoints = config.SplitList(value)
 	case "middlewares":
-		r.Middlewares = splitList(value)
+		r.Middlewares = config.SplitList(value)
 	case "tls.certResolver":
 		r.TLS.CertResolver = value
 	case "tls.options":

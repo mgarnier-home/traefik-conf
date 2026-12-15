@@ -1,4 +1,5 @@
-package collector
+// Package docker lit les conteneurs des hôtes par leur docker-socket-proxy.
+package docker
 
 import (
 	"cmp"
@@ -12,10 +13,51 @@ import (
 	"strings"
 )
 
-// listContainers liste les conteneurs d'un hôte qui portent un label traefik-conf.* ou sablier.*,
+// Labels lus sur les conteneurs. Les autres ne sont pas gardés : ils finiraient dans le fichier d'état.
+const (
+	LabelPrefix   = "traefik-conf."
+	SablierPrefix = "sablier."
+	ComposeLabel  = "com.docker.compose.service"
+)
+
+type Container struct {
+	Name   string            `json:"name"`
+	Labels map[string]string `json:"labels"` // clés et valeurs sans espaces autour
+}
+
+// Host est un hôte Docker, joint via son docker-socket-proxy.
+type Host struct {
+	Name string
+	URL  string
+	IP   string // sert aussi à joindre les services de l'hôte
+}
+
+// ParseHosts lit DOCKER_HOSTS : « nom=http://ip:port », une entrée par hôte.
+func ParseHosts(entries []string) ([]Host, error) {
+	var hosts []Host
+	seen := map[string]bool{}
+	for _, entry := range entries {
+		name, rawURL, _ := strings.Cut(entry, "=")
+		name, rawURL = strings.TrimSpace(name), strings.TrimRight(strings.TrimSpace(rawURL), "/")
+		u, err := url.Parse(rawURL)
+		if name == "" || err != nil || u.Scheme != "http" || u.Hostname() == "" {
+			return nil, fmt.Errorf("DOCKER_HOSTS : entrée invalide %q (attendu nom=http://ip:port)", entry)
+		}
+		// Les routeurs sont nommés en minuscules : deux noms qui ne diffèrent que par la casse se mélangeraient.
+		key := strings.ToLower(name)
+		if seen[key] {
+			return nil, fmt.Errorf("DOCKER_HOSTS : hôte en double %q", entry)
+		}
+		seen[key] = true
+		hosts = append(hosts, Host{Name: name, URL: rawURL, IP: u.Hostname()})
+	}
+	return hosts, nil
+}
+
+// ListContainers liste les conteneurs d'un hôte qui portent un label traefik-conf.* ou sablier.*,
 // arrêtés compris : Sablier doit pouvoir les démarrer à la demande. Les erreurs sont courtes et sans
 // URL, /stats les affiche telles quelles.
-func listContainers(ctx context.Context, baseURL string) ([]Container, error) {
+func ListContainers(ctx context.Context, baseURL string) ([]Container, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/containers/json?all=1", nil)
 	if err != nil {
 		return nil, err
@@ -61,8 +103,8 @@ func keepLabels(labels map[string]string) (kept map[string]string, routed bool) 
 	kept = map[string]string{}
 	for key, value := range labels {
 		key = strings.TrimSpace(key)
-		ours := strings.HasPrefix(key, labelPrefix) || strings.HasPrefix(key, "sablier.")
-		if ours || key == composeLabel {
+		ours := strings.HasPrefix(key, LabelPrefix) || strings.HasPrefix(key, SablierPrefix)
+		if ours || key == ComposeLabel {
 			kept[key] = strings.TrimSpace(value)
 		}
 		routed = routed || ours

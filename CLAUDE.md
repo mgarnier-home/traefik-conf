@@ -20,12 +20,14 @@ sur une erreur HTTP, mais applique telle quelle une configuration incomplète.
 
 Le module Go est dans `src/`.
 
-- `src/main.go` : variables d'environnement, démarrage
+Un package par responsabilité ; chacun n'importe que ceux qui le précèdent :
+
+- `src/config/` : `config.yml`
+- `src/docker/` : `DOCKER_HOSTS` et conteneurs d'un hôte, par son `docker-socket-proxy`
+- `src/routes/` : conteneurs → routes et avertissements, sans entrée-sortie
+- `src/collector/` : lecture en parallèle, dernier état connu, stats
 - `src/server/` : routes HTTP
-- `src/collector/config.go` : `DOCKER_HOSTS` et `config.yml`
-- `src/collector/docker.go` : conteneurs d'un hôte, par son `docker-socket-proxy`
-- `src/collector/routes.go` : conteneurs → routes et avertissements, sans entrée-sortie
-- `src/collector/collector.go` : lecture en parallèle, dernier état connu, stats
+- `src/main.go` : variables d'environnement, démarrage
 
 ## Règles
 
@@ -42,5 +44,5 @@ Le module Go est dans `src/`.
 
 ## Définition de « terminé »
 
-`task test` passe. Pour un changement de `src/collector/routes.go`, comparer aussi la sortie de `task run` à celle de
+`task test` passe. Pour un changement de `src/routes/`, comparer aussi la sortie de `task run` à celle de
 la production (`/dynamic-config` sur apollon).

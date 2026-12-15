@@ -1,19 +1,12 @@
-package collector
+// Package config lit config.yml, relu à chaque appel de Traefik.
+package config
 
 import (
 	"fmt"
-	"net/url"
 	"strings"
 
 	"github.com/mgarnier-home/utils/common"
 )
-
-// Host est un hôte Docker, joint via son docker-socket-proxy.
-type Host struct {
-	Name string
-	URL  string
-	IP   string // sert aussi à joindre les services de l'hôte
-}
 
 type DefaultTLS struct {
 	CertResolver string `yaml:"defaultCertResolver"`
@@ -32,29 +25,8 @@ type Config struct {
 	SablierSessionDuration string      `yaml:"sablierSessionDuration"`
 }
 
-// ParseHosts lit DOCKER_HOSTS : « nom=http://ip:port », une entrée par hôte.
-func ParseHosts(entries []string) ([]Host, error) {
-	var hosts []Host
-	seen := map[string]bool{}
-	for _, entry := range entries {
-		name, rawURL, _ := strings.Cut(entry, "=")
-		name, rawURL = strings.TrimSpace(name), strings.TrimRight(strings.TrimSpace(rawURL), "/")
-		u, err := url.Parse(rawURL)
-		if name == "" || err != nil || u.Scheme != "http" || u.Hostname() == "" {
-			return nil, fmt.Errorf("DOCKER_HOSTS : entrée invalide %q (attendu nom=http://ip:port)", entry)
-		}
-		// Les routeurs sont nommés en minuscules : deux noms qui ne diffèrent que par la casse se mélangeraient.
-		key := strings.ToLower(name)
-		if seen[key] {
-			return nil, fmt.Errorf("DOCKER_HOSTS : hôte en double %q", entry)
-		}
-		seen[key] = true
-		hosts = append(hosts, Host{Name: name, URL: rawURL, IP: u.Hostname()})
-	}
-	return hosts, nil
-}
-
-func loadConfig(path string) (*Config, error) {
+// Load lit et valide config.yml.
+func Load(path string) (*Config, error) {
 	cfg, err := common.ReadYamlFile[Config](path)
 	if err != nil {
 		return nil, fmt.Errorf("lecture de la configuration : %w", err)
@@ -65,7 +37,7 @@ func loadConfig(path string) (*Config, error) {
 		{"defaultEntrypoints", cfg.DefaultEntrypoints},
 		{"defaultMiddlewares", cfg.DefaultMiddlewares},
 	} {
-		if len(splitList(required.value)) == 0 {
+		if len(SplitList(required.value)) == 0 {
 			return nil, fmt.Errorf("configuration : %s est obligatoire", required.key)
 		}
 	}
@@ -78,8 +50,8 @@ func loadConfig(path string) (*Config, error) {
 	return cfg, nil
 }
 
-// splitList découpe une liste séparée par des virgules, sans espaces ni éléments vides.
-func splitList(value string) []string {
+// SplitList découpe une liste séparée par des virgules, sans espaces ni éléments vides.
+func SplitList(value string) []string {
 	var items []string
 	for _, item := range strings.Split(value, ",") {
 		if item = strings.TrimSpace(item); item != "" {

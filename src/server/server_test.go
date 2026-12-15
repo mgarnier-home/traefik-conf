@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/mgarnier-home/traefik-conf/collector"
+	"github.com/mgarnier-home/traefik-conf/docker"
 )
 
 const config = "domainName: mgarnier11.fr\ndefaultEntrypoints: https\ndefaultMiddlewares: ip-wl@file\n"
@@ -24,7 +25,7 @@ func newCollector(t *testing.T, containers string) (*collector.Collector, string
 	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return collector.New([]collector.Host{{Name: "athena", URL: proxy.URL, IP: "1.2.3.4"}}, path), path
+	return collector.New([]docker.Host{{Name: "athena", URL: proxy.URL, IP: "1.2.3.4"}}, path), path
 }
 
 func get(t *testing.T, h http.Handler, path string) *httptest.ResponseRecorder {

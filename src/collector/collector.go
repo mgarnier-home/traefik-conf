@@ -13,6 +13,10 @@ import (
 	"time"
 
 	"github.com/mgarnier-home/utils/logger"
+
+	"github.com/mgarnier-home/traefik-conf/config"
+	"github.com/mgarnier-home/traefik-conf/docker"
+	"github.com/mgarnier-home/traefik-conf/routes"
 )
 
 // ErrNoRoutes évite d'envoyer une configuration vide : sur une erreur, Traefik garde la précédente.
@@ -37,13 +41,13 @@ type HostStats struct {
 
 // hostState est le dernier état connu d'un hôte, conservé dans le fichier d'état.
 type hostState struct {
-	LastSuccessAt time.Time   `json:"lastSuccessAt"`
-	Containers    []Container `json:"containers"`
+	LastSuccessAt time.Time          `json:"lastSuccessAt"`
+	Containers    []docker.Container `json:"containers"`
 }
 
 // Collector lit les hôtes à chaque appel de Traefik et garde le dernier état connu de chacun.
 type Collector struct {
-	Hosts      []Host
+	Hosts      []docker.Host
 	ConfigPath string
 	StatePath  string
 	Timeout    time.Duration // par hôte ; Traefik abandonne au bout de 5 s
@@ -59,7 +63,7 @@ type Collector struct {
 }
 
 // New charge le dernier état connu ; un fichier d'état absent ou illisible donne un état vide.
-func New(hosts []Host, configPath string) *Collector {
+func New(hosts []docker.Host, configPath string) *Collector {
 	c := &Collector{
 		Hosts:      hosts,
 		ConfigPath: configPath,
@@ -82,11 +86,11 @@ func (c *Collector) Stats() Stats {
 
 // Collect ne prend pas le contexte de la requête : un client qui raccroche ne doit pas faire passer les
 // hôtes pour injoignables.
-func (c *Collector) Collect() (*DynamicConfig, error) {
+func (c *Collector) Collect() (*routes.DynamicConfig, error) {
 	c.collecting.Lock()
 	defer c.collecting.Unlock()
 
-	cfg, err := loadConfig(c.ConfigPath)
+	cfg, err := config.Load(c.ConfigPath)
 	if err != nil {
 		c.recordConfigError(err)
 		return nil, err
@@ -94,18 +98,18 @@ func (c *Collector) Collect() (*DynamicConfig, error) {
 	results := c.readHosts()
 	now := time.Now().UTC().Truncate(time.Second)
 	known := c.applyResults(results, now)
-	routes := buildRoutes(known, cfg)
-	c.updateStats(results, routes, now)
+	result := routes.Build(known, cfg)
+	c.updateStats(results, result, now)
 	c.saveState()
 
-	if len(routes.Config.HTTP.Routers) == 0 {
+	if len(result.Config.HTTP.Routers) == 0 {
 		return nil, ErrNoRoutes
 	}
-	return &routes.Config, nil
+	return &result.Config, nil
 }
 
 type hostResult struct {
-	containers []Container
+	containers []docker.Container
 	err        error
 }
 
@@ -116,7 +120,7 @@ func (c *Collector) readHosts() []hostResult {
 	var wg sync.WaitGroup
 	for i, h := range c.Hosts {
 		wg.Go(func() {
-			results[i].containers, results[i].err = listContainers(ctx, h.URL)
+			results[i].containers, results[i].err = docker.ListContainers(ctx, h.URL)
 		})
 	}
 	wg.Wait()
@@ -124,8 +128,8 @@ func (c *Collector) readHosts() []hostResult {
 }
 
 // applyResults met à jour le dernier état connu et renvoie celui de chaque hôte déjà lu.
-func (c *Collector) applyResults(results []hostResult, now time.Time) []HostContainers {
-	var known []HostContainers
+func (c *Collector) applyResults(results []hostResult, now time.Time) []routes.HostContainers {
+	var known []routes.HostContainers
 	for i, h := range c.Hosts {
 		state, ok := c.states[h.Name]
 		if results[i].err == nil {
@@ -136,13 +140,13 @@ func (c *Collector) applyResults(results []hostResult, now time.Time) []HostCont
 			c.states[h.Name] = state
 		}
 		if ok {
-			known = append(known, HostContainers{Host: h, Containers: state.Containers})
+			known = append(known, routes.HostContainers{Host: h, Containers: state.Containers})
 		}
 	}
 	return known
 }
 
-func (c *Collector) updateStats(results []hostResult, routes Routes, now time.Time) {
+func (c *Collector) updateStats(results []hostResult, result routes.Result, now time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	previous := c.stats
@@ -151,12 +155,12 @@ func (c *Collector) updateStats(results []hostResult, routes Routes, now time.Ti
 	}
 	c.stats = Stats{
 		LastRequestAt:      &now,
-		Routers:            len(routes.Config.HTTP.Routers),
-		UnprotectedRouters: routes.Unprotected,
-		Warnings:           routes.Warnings,
+		Routers:            len(result.Config.HTTP.Routers),
+		UnprotectedRouters: result.Unprotected,
+		Warnings:           result.Warnings,
 	}
 	for i, h := range c.Hosts {
-		host := HostStats{Name: h.Name, Reachable: results[i].err == nil, Routers: routes.ByHost[h.Name], LastSuccessAt: c.lastSuccess(h.Name)}
+		host := HostStats{Name: h.Name, Reachable: results[i].err == nil, Routers: result.ByHost[h.Name], LastSuccessAt: c.lastSuccess(h.Name)}
 		if err := results[i].err; err != nil {
 			message := err.Error()
 			host.Error = &message
@@ -164,7 +168,7 @@ func (c *Collector) updateStats(results []hostResult, routes Routes, now time.Ti
 		logHostChange(previous.Hosts[i], host)
 		c.stats.Hosts = append(c.stats.Hosts, host)
 	}
-	for _, warning := range routes.Warnings {
+	for _, warning := range result.Warnings {
 		if !slices.Contains(previous.Warnings, warning) {
 			logger.Warnf("%s", warning)
 		}

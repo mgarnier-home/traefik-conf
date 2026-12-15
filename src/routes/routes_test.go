@@ -1,4 +1,4 @@
-package collector
+package routes
 
 import (
 	"reflect"
@@ -6,10 +6,13 @@ import (
 	"testing"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/mgarnier-home/traefik-conf/config"
+	"github.com/mgarnier-home/traefik-conf/docker"
 )
 
-func testConfig() *Config {
-	return &Config{
+func testConfig() *config.Config {
+	return &config.Config{
 		DomainName:             "mgarnier11.fr",
 		DefaultEntrypoints:     "https",
 		DefaultMiddlewares:     "ip-wl@file,authelia@file",
@@ -21,7 +24,7 @@ func testConfig() *Config {
 
 // onHost place un conteneur « c » portant labels sur un hôte.
 func onHost(host string, labels map[string]string) []HostContainers {
-	return []HostContainers{{Host: Host{Name: host, IP: "1.2.3.4"}, Containers: []Container{{Name: "c", Labels: labels}}}}
+	return []HostContainers{{Host: docker.Host{Name: host, IP: "1.2.3.4"}, Containers: []docker.Container{{Name: "c", Labels: labels}}}}
 }
 
 func marshal(t *testing.T, v any) string {
@@ -35,8 +38,8 @@ func marshal(t *testing.T, v any) string {
 
 func TestBuildRoutesYAML(t *testing.T) {
 	hosts := []HostContainers{{
-		Host: Host{Name: "athena", IP: "100.64.98.100"},
-		Containers: []Container{{Name: "mealie", Labels: map[string]string{
+		Host: docker.Host{Name: "athena", IP: "100.64.98.100"},
+		Containers: []docker.Container{{Name: "mealie", Labels: map[string]string{
 			"com.docker.compose.service": "mealie",
 			"sablier.enable":             "true",
 			"sablier.group":              "mealie",
@@ -72,7 +75,7 @@ func TestBuildRoutesYAML(t *testing.T) {
 		"                        refreshFrequency: 2s\n" +
 		"                        sessionDuration: 1m\n"
 
-	got := buildRoutes(hosts, testConfig())
+	got := Build(hosts, testConfig())
 	if out := marshal(t, got.Config); out != want {
 		t.Errorf("got\n%s\nwant\n%s", out, want)
 	}
@@ -149,7 +152,7 @@ var routerCases = []struct {
 func TestBuildRoutesRouters(t *testing.T) {
 	for _, tt := range routerCases {
 		t.Run(tt.name, func(t *testing.T) {
-			got := buildRoutes(onHost(tt.host, tt.labels), testConfig())
+			got := Build(onHost(tt.host, tt.labels), testConfig())
 			if !reflect.DeepEqual(got.Config.HTTP.Routers, tt.want) {
 				t.Errorf("got  %+v\nwant %+v", got.Config.HTTP.Routers, tt.want)
 			}
@@ -168,10 +171,10 @@ func TestBuildRoutesRouters(t *testing.T) {
 
 func TestBuildRoutesDefaultTLS(t *testing.T) {
 	cfg := testConfig()
-	cfg.DefaultTLS = &DefaultTLS{CertResolver: "r"}
+	cfg.DefaultTLS = &config.DefaultTLS{CertResolver: "r"}
 	labels := map[string]string{"traefik-conf.port": "1", "traefik-conf.name": "a", "traefik-conf.http.routers.h_a.tls.options": "o"}
 
-	got := buildRoutes(onHost("h", labels), cfg).Config.HTTP.Routers["h_a"].TLS
+	got := Build(onHost("h", labels), cfg).Config.HTTP.Routers["h_a"].TLS
 	if want := (&RouterTLS{CertResolver: "r", Options: "o"}); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
@@ -180,7 +183,7 @@ func TestBuildRoutesDefaultTLS(t *testing.T) {
 func TestBuildRoutesSablierBlocking(t *testing.T) {
 	labels := map[string]string{"traefik-conf.port": "1", "traefik-conf.name": "a", "sablier.group": "a"}
 
-	got := marshal(t, buildRoutes(onHost("h", labels), testConfig()).Config.HTTP.Middlewares)
+	got := marshal(t, Build(onHost("h", labels), testConfig()).Config.HTTP.Middlewares)
 	const want = "sablier-a:\n" +
 		"    plugin:\n" +
 		"        sablier:\n" +
@@ -222,7 +225,7 @@ func TestBuildRoutesWarnings(t *testing.T) {
 		{"routeur sans règle", map[string]string{"traefik-conf.http.routers.x.service": "x"}, []string{"h/c : routeur x ignoré, rule et service sont obligatoires"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			got := buildRoutes(onHost("h", tt.labels), testConfig())
+			got := Build(onHost("h", tt.labels), testConfig())
 			if !reflect.DeepEqual(got.Warnings, tt.want) {
 				t.Errorf("got  %q\nwant %q", got.Warnings, tt.want)
 			}
@@ -235,21 +238,21 @@ func TestBuildRoutesWarnings(t *testing.T) {
 
 func TestReplicas(t *testing.T) {
 	labels := map[string]string{"traefik-conf.port": "1", "traefik-conf.name": "a", "sablier.group": "g"}
-	hosts := []HostContainers{{Host: Host{Name: "h", IP: "1.2.3.4"}, Containers: []Container{{"a-1", labels}, {"a-2", labels}}}}
+	hosts := []HostContainers{{Host: docker.Host{Name: "h", IP: "1.2.3.4"}, Containers: []docker.Container{{Name: "a-1", Labels: labels}, {Name: "a-2", Labels: labels}}}}
 
-	got := buildRoutes(hosts, testConfig())
+	got := Build(hosts, testConfig())
 	if len(got.Config.HTTP.Routers) != 1 || len(got.Warnings) != 0 || got.ByHost["h"] != 1 {
 		t.Errorf("got %+v", got)
 	}
 }
 
 func TestSameName(t *testing.T) {
-	hosts := []HostContainers{{Host: Host{Name: "h", IP: "1.2.3.4"}, Containers: []Container{
-		{"a-1", map[string]string{"traefik-conf.port": "1", "traefik-conf.name": "a"}},
-		{"a-2", map[string]string{"traefik-conf.port": "2", "traefik-conf.name": "a"}},
+	hosts := []HostContainers{{Host: docker.Host{Name: "h", IP: "1.2.3.4"}, Containers: []docker.Container{
+		{Name: "a-1", Labels: map[string]string{"traefik-conf.port": "1", "traefik-conf.name": "a"}},
+		{Name: "a-2", Labels: map[string]string{"traefik-conf.port": "2", "traefik-conf.name": "a"}},
 	}}}
 
-	got := buildRoutes(hosts, testConfig())
+	got := Build(hosts, testConfig())
 	if out := marshal(t, got.Config); !strings.Contains(out, "http://1.2.3.4:1\n") {
 		t.Errorf("le premier conteneur n'est pas gardé :\n%s", out)
 	}
@@ -259,8 +262,8 @@ func TestSameName(t *testing.T) {
 }
 
 func TestSameRule(t *testing.T) {
-	hosts := []HostContainers{{Host: Host{Name: "apollon", IP: "1.2.3.4"}, Containers: []Container{
-		{"authelia", map[string]string{
+	hosts := []HostContainers{{Host: docker.Host{Name: "apollon", IP: "1.2.3.4"}, Containers: []docker.Container{
+		{Name: "authelia", Labels: map[string]string{
 			"traefik-conf.port":                              "11019",
 			"com.docker.compose.service":                     "authelia",
 			"traefik-conf.http.routers.authelia-ext.rule":    "Host(`authelia.mgarnier11.fr`)",
@@ -268,7 +271,7 @@ func TestSameRule(t *testing.T) {
 		}},
 	}}}
 
-	got := buildRoutes(hosts, testConfig())
+	got := Build(hosts, testConfig())
 	if len(got.Config.HTTP.Routers) != 2 {
 		t.Errorf("routeurs : %+v", got.Config.HTTP.Routers)
 	}
@@ -286,7 +289,7 @@ func TestByHost(t *testing.T) {
 		}),
 		onHost("atlas", map[string]string{"traefik-conf.port": "1", "traefik-conf.name": "b"})...)
 
-	got := buildRoutes(hosts, testConfig()).ByHost
+	got := Build(hosts, testConfig()).ByHost
 	if want := map[string]int{"apollon": 2, "atlas": 1}; !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
@@ -294,7 +297,7 @@ func TestByHost(t *testing.T) {
 
 // TestEmptyRouterLabels : une variable compose manquante ne doit pas retirer la protection d'un routeur.
 func TestEmptyRouterLabels(t *testing.T) {
-	got := buildRoutes(onHost("h", map[string]string{
+	got := Build(onHost("h", map[string]string{
 		"traefik-conf.port":                         "1",
 		"traefik-conf.name":                         "a",
 		"traefik-conf.http.routers.h_a.middlewares": "",

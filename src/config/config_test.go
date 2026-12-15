@@ -1,4 +1,4 @@
-package collector
+package config
 
 import (
 	"os"
@@ -7,37 +7,6 @@ import (
 	"strings"
 	"testing"
 )
-
-func TestParseHosts(t *testing.T) {
-	got, err := ParseHosts([]string{"apollon=http://100.64.98.99:11008", " atlas = http://100.64.98.98:13000/ "})
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []Host{
-		{Name: "apollon", URL: "http://100.64.98.99:11008", IP: "100.64.98.99"},
-		{Name: "atlas", URL: "http://100.64.98.98:13000", IP: "100.64.98.98"},
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("got  %+v\nwant %+v", got, want)
-	}
-}
-
-func TestParseHostsInvalid(t *testing.T) {
-	for _, entries := range [][]string{
-		{"apollon"},
-		{"=http://1.2.3.4:1"},
-		{"a="},
-		{"a=1.2.3.4:1"},
-		{"a=https://1.2.3.4:1"},
-		{"a=http://:1"},
-		{"a=http://1.2.3.4:1", "A=http://1.2.3.5:1"},
-	} {
-		_, err := ParseHosts(entries)
-		if last := entries[len(entries)-1]; err == nil || !strings.Contains(err.Error(), last) {
-			t.Errorf("%q : erreur %v, attendu une erreur qui cite %q", entries, err, last)
-		}
-	}
-}
 
 // validConfig est une copie du config.yml de production, clés ignorées comprises.
 const validConfig = `proxies:
@@ -65,7 +34,7 @@ func writeConfig(t *testing.T, content string) string {
 }
 
 func TestLoadConfig(t *testing.T) {
-	got, err := loadConfig(writeConfig(t, validConfig))
+	got, err := Load(writeConfig(t, validConfig))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +52,7 @@ func TestLoadConfig(t *testing.T) {
 }
 
 func TestLoadConfigDefaults(t *testing.T) {
-	got, err := loadConfig(writeConfig(t, "domainName: d\ndefaultEntrypoints: e\ndefaultMiddlewares: m\ndefaultTls:\n  defaultCertResolver: r\n"))
+	got, err := Load(writeConfig(t, "domainName: d\ndefaultEntrypoints: e\ndefaultMiddlewares: m\ndefaultTls:\n  defaultCertResolver: r\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +65,7 @@ func TestLoadConfigDefaults(t *testing.T) {
 }
 
 func TestLoadConfigInvalid(t *testing.T) {
-	if _, err := loadConfig(filepath.Join(t.TempDir(), "absent.yml")); err == nil {
+	if _, err := Load(filepath.Join(t.TempDir(), "absent.yml")); err == nil {
 		t.Error("fichier absent accepté")
 	}
 	for _, tt := range []struct{ content, inError string }{
@@ -108,7 +77,7 @@ func TestLoadConfigInvalid(t *testing.T) {
 		{strings.Replace(validConfig, "ip-wl@file,authelia@file", `","`, 1), "defaultMiddlewares"},
 		{strings.Replace(validConfig, "ip-wl@file,authelia@file", `" , "`, 1), "defaultMiddlewares"},
 	} {
-		if _, err := loadConfig(writeConfig(t, tt.content)); err == nil || !strings.Contains(err.Error(), tt.inError) {
+		if _, err := Load(writeConfig(t, tt.content)); err == nil || !strings.Contains(err.Error(), tt.inError) {
 			t.Errorf("config %q : erreur %v, attendu une erreur qui cite %q", tt.content, err, tt.inError)
 		}
 	}
