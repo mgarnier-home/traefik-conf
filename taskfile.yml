@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+version: "3"
+
+tasks:
+  build:
+    dir: src
+    cmds:
+      - CGO_ENABLED=0 go build -o ../bin/traefik-conf .
+
+  test:
+    dir: src
+    cmds:
+      - go test -race ./...
+      - golangci-lint run ./...
+
+  # Ctrl+C pour arrêter.
+  run:
+    deps: [build]
+    dotenv: [".env"]
+    preconditions:
+      - sh: test -f .env
+        msg: ".env absent : y définir DOCKER_HOSTS et DATA_FILE_PATH (voir README.md)"
+    cmds:
+      - ./bin/traefik-conf
+
+  docker:build:
+    cmds:
+      - docker build -t traefik-conf:dev .

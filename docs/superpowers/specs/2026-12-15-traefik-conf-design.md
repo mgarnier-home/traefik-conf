@@ -35,15 +35,18 @@ les routes déduites des labels des conteneurs des quatre hôtes.
 
 ## Architecture
 
-Un seul module Go, `github.com/mgarnier-home/traefik-conf`, un seul package `main` à la racine :
+Un module Go, `github.com/mgarnier-home/traefik-conf`, dans `src/` :
 
-| Fichier        | Rôle                                                                              |
-| -------------- | --------------------------------------------------------------------------------- |
-| `main.go`      | Variables d'environnement, routes HTTP, démarrage                                 |
-| `config.go`    | Lecture et validation de `config.yml`                                             |
-| `docker.go`    | Liste des conteneurs d'un hôte par son `docker-socket-proxy`                      |
-| `routes.go`    | Fonction pure : conteneurs + configuration → routes et avertissements             |
-| `collector.go` | Lecture des hôtes en parallèle, dernier état connu, fichier d'état, stats         |
+| Package      | Rôle                                                                    |
+| ------------ | ----------------------------------------------------------------------- |
+| `config`     | Lecture et validation de `config.yml`                                   |
+| `docker`     | `DOCKER_HOSTS` et liste des conteneurs d'un hôte par son proxy          |
+| `routes`     | Fonction pure : conteneurs + configuration → routes et avertissements   |
+| `collector`  | Lecture des hôtes en parallèle, dernier état connu, fichier d'état, stats |
+| `server`     | Routes HTTP                                                             |
+| `main.go`    | Variables d'environnement, démarrage                                    |
+
+Chaque package n'importe que ceux qui le précèdent dans ce tableau.
 
 Dépendances : `github.com/mgarnier-home/utils` (variables d'environnement, logger, `/version`) et
 `gopkg.in/yaml.v3`. Pas de client Docker : un simple `GET /containers/json?all=1`, comme homepage.
@@ -145,6 +148,7 @@ le label en cause.
 | Label `traefik-conf.*` inconnu                             | Label ignoré                                |
 | `traefik-conf.port` qui n'est pas un entier de 1 à 65535   | Pas de routeur ni de service par défaut     |
 | Ni `traefik-conf.name` ni `com.docker.compose.service`     | Pas de routeur ni de service par défaut     |
+| Label `traefik-conf.http.routers.*` vide                   | Label ignoré, le routeur garde sa valeur    |
 | Routeur supplémentaire sans `rule` ou sans `service`       | Routeur ignoré                              |
 | Deux conteneurs qui définissent différemment un même nom   | Le premier dans l'ordre de sortie est gardé |
 | Deux routeurs avec la même règle                           | Les deux sont gardés                        |
